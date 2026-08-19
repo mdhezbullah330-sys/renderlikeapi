@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: like-api
+    runtime: python
+    pythonVersion: 3.11
+    plan: free
+    
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --workers 4 --bind 0.0.0.0:$PORT render_wsgi:app
+    
+    envVars:
+      - key: PK_SERVER
+        sync: false
+      - key: AUTH_URL
+        sync: false
+      - key: AUTH_URL_SECONDARY
+        sync: false
+      - key: PK_CONFIG
+        sync: false
+
+  - type: cron
+    name: token-refresh
+    plan: free
+    schedule: "0 */6 * * *"
+    command: curl https://$RENDER_EXTERNAL_URL/refresh-tokens
