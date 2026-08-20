@@ -17,9 +17,3 @@ services:
         sync: false
       - key: PK_CONFIG
         sync: false
-
-  - type: cron
-    name: token-refresh
-    plan: free
-    schedule: "0 */6 * * *"
-    command: curl https://$RENDER_EXTERNAL_URL/refresh-tokens
