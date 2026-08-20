@@ -293,6 +293,37 @@ def refresh_tokens():
         }), 500
 
 
+@like_bp.route("/auto-refresh", methods=["GET"])
+def auto_refresh_tokens():
+    """Refresh tokens only when the cache refresh threshold is reached."""
+    try:
+        server_details = {
+            server: _token_cache.get_status(server, refresh=True)
+            for server in _SERVERS
+        }
+        loaded = sum(details["loaded_tokens"] for details in server_details.values())
+        configured = sum(details["configured_accounts"] for details in server_details.values())
+        refreshed = any(
+            details["last_refresh"] and time.time() - details["last_refresh"] < 5
+            for details in server_details.values()
+        )
+
+        return jsonify({
+            "status": "healthy" if loaded > 0 else "degraded",
+            "action": "refreshed" if refreshed else "unchanged",
+            "configured_accounts": configured,
+            "loaded_tokens": loaded,
+            "server_details": server_details,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }), 200
+    except Exception as e:
+        logger.error(f"Automatic token refresh failed: {str(e)}", exc_info=True)
+        return jsonify({
+            "status": "error",
+            "error": "Automatic token refresh failed",
+        }), 500
+
+
 @like_bp.route("/dashboard-api", methods=["GET"])
 def dashboard_api():
     """API endpoint for the dashboard. Returns detailed status with timing info."""
