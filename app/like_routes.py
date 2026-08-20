@@ -110,7 +110,15 @@ async def send_likes(uid: str, region: str):
     encrypted = encrypt_aes(create_protobuf(uid, region))
     encrypted_bytes = bytes.fromhex(encrypted)
 
-    tasks = [async_post_request(like_url, encrypted_bytes, token) for token in tokens]
+    semaphore = asyncio.Semaphore(4)
+
+    async def send_one(token):
+        async with semaphore:
+            result = await async_post_request(like_url, encrypted_bytes, token)
+            await asyncio.sleep(0.15)
+            return result
+
+    tasks = [send_one(token) for token in tokens]
     results = await asyncio.gather(*tasks)
 
     added = sum(1 for r in results if r is not None)
@@ -132,6 +140,13 @@ async def like_player():
                 "message": "Valid numeric UID required",
                 "status": 400
             }), 400
+
+        if not any(_token_cache.get_tokens(region) for region in _SERVERS):
+            return jsonify({
+                "error": "Tokens unavailable",
+                "message": "Token refresh is still in progress or failed. Please refresh tokens and try again.",
+                "status": 503
+            }), 503
 
         region, player_info = await detect_player_region(uid)
         if not player_info:
@@ -915,7 +930,13 @@ def dashboard():
             
             try {
                 const res = await fetch(API + '/like?uid=' + uid);
-                const data = await res.json();
+                const body = await res.text();
+                let data;
+                try {
+                    data = body ? JSON.parse(body) : { error: 'Empty response from server' };
+                } catch (_) {
+                    data = { error: body || 'Invalid response from server' };
+                }
                 showResponse(data, res.status);
                 
                 if (res.status === 200 && data.status === 1) {
