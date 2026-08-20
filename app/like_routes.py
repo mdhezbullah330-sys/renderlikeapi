@@ -161,19 +161,25 @@ async def like_player():
         player_name = player_info.AccountInfo.PlayerNickname
         info_url = f"{_SERVERS[region]}/GetPlayerPersonalShow"
 
-        await send_likes(uid, region)
+        send_summary = await send_likes(uid, region)
 
+        after_likes = before_likes
         current_tokens = _token_cache.get_tokens(region)
         if not current_tokens:
             logger.error(f"No tokens available for {region} to verify likes after sending.")
-            after_likes = before_likes
         else:
-            new_info = None
-            for token in current_tokens:
-                new_info = make_request(encode_uid(uid), info_url, token)
-                if new_info:
+            for verification_attempt in range(3):
+                await asyncio.sleep(2)
+                new_info = None
+                for token in current_tokens:
+                    new_info = make_request(encode_uid(uid), info_url, token)
+                    if new_info:
+                        break
+                if new_info and new_info.AccountInfo.Likes > before_likes:
+                    after_likes = new_info.AccountInfo.Likes
                     break
-            after_likes = new_info.AccountInfo.Likes if new_info else before_likes
+                if new_info:
+                    after_likes = new_info.AccountInfo.Likes
 
         likes_added = max(after_likes - before_likes, 0)
 
@@ -185,7 +191,13 @@ async def like_player():
             "likes_added": likes_added,
             "server_used": region,
             "status": 1 if likes_added > 0 else 2,
-            "message": "Likes added successfully" if likes_added > 0 else "No new likes added (already liked today or limit reached)"
+            "message": "Likes added successfully" if likes_added > 0 else (
+                "Like requests sent, but the game server did not confirm an increase"
+                if send_summary.get("added", 0) > 0
+                else "Like requests were not accepted by the game server"
+            ),
+            "requests_sent": send_summary.get("sent", 0),
+            "requests_accepted": send_summary.get("added", 0)
         })
 
     except Exception as e:
